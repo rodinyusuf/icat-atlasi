@@ -6,6 +6,10 @@ export function getGeminiModel() {
   return (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function callGemini({
   prompt,
   systemInstruction = '',
@@ -23,11 +27,7 @@ export async function callGemini({
     throw err;
   }
 
-  const model = getGeminiModel();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
+  const primaryModel = getGeminiModel();
   const payload = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
@@ -46,41 +46,65 @@ export async function callGemini({
     payload.generationConfig.responseMimeType = responseMimeType;
   }
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  const maxAttempts = 3;
+  let lastStatus = 502;
+  let lastDetails = '';
 
-  if (!response.ok) {
-    let details = '';
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      primaryModel
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || '')
+          .join('')
+          .trim() || '';
+
+      if (!text) {
+        const err = new Error('Gemini API boş yanıt döndürdü.');
+        err.code = 'GEMINI_EMPTY_RESPONSE';
+        err.status = 502;
+        throw err;
+      }
+
+      return text;
+    }
+
+    lastStatus = response.status;
     try {
       const errBody = await response.json();
-      details = errBody?.error?.message || '';
+      lastDetails = errBody?.error?.message || '';
     } catch {
-      details = await response.text().catch(() => '');
+      lastDetails = await response.text().catch(() => '');
     }
-    const err = new Error(`Gemini API hatası (${response.status}): ${details || 'Bilinmeyen hata'}`);
-    err.code = 'GEMINI_API_ERROR';
-    err.status = response.status === 429 ? 429 : 502;
-    throw err;
+
+    const isTransient = lastStatus === 503 || lastStatus === 500 || lastStatus === 429;
+    if (isTransient && attempt < maxAttempts) {
+      await sleep(attempt * 800);
+      continue;
+    }
+
+    break;
   }
 
-  const data = await response.json();
-  const text =
-    data?.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text || '')
-      .join('')
-      .trim() || '';
+  const isBusy = lastStatus === 503 || lastStatus === 429;
+  const friendlyMessage = isBusy
+    ? `Gemini yapay zekâ servisi şu an yoğun (${lastStatus}). Otomatik yeniden denemeler tamamlandı; lütfen birkaç saniye sonra tekrar deneyin.`
+    : `Gemini API hatası (${lastStatus}): ${lastDetails || 'Bilinmeyen hata'}`;
 
-  if (!text) {
-    const err = new Error('Gemini API boş yanıt döndürdü.');
-    err.code = 'GEMINI_EMPTY_RESPONSE';
-    err.status = 502;
-    throw err;
-  }
-
-  return text;
+  const err = new Error(friendlyMessage);
+  err.code = isBusy ? 'GEMINI_BUSY' : 'GEMINI_API_ERROR';
+  err.status = lastStatus === 429 ? 429 : lastStatus === 503 ? 503 : 502;
+  throw err;
 }
 
 export function extractJson(rawText) {
