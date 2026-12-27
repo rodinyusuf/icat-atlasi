@@ -70,7 +70,7 @@ ${question}`,
     return sendJson(res, 200, {
       ok: true,
       answer,
-      model: process.env.GEMINI_MODEL || 'gemini-2.0-flash',
+      model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
     });
   } catch (err) {
     return sendError(

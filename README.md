@@ -91,7 +91,7 @@ icatlar/
 1. [Google AI Studio](https://aistudio.google.com/app/apikey) adresine gidin.
 2. Google hesabınızla giriş yapıp **Create API key** butonuna tıklayın.
 3. Oluşturulan anahtarı `.env.local` dosyasında veya Vercel ortam değişkenlerinde `GEMINI_API_KEY` değerine yapıştırın.
-4. İsteğe bağlı olarak `GEMINI_MODEL` değişkenini değiştirebilirsiniz (varsayılan: `gemini-2.0-flash`).
+4. İsteğe bağlı olarak `GEMINI_MODEL` değişkenini değiştirebilirsiniz (varsayılan: `gemini-3.8-flash`).
 
 ### Google Cloud Text-to-Speech API (`GOOGLE_TTS_API_KEY` veya servis hesabı)
 1. [Google Cloud Console](https://console.cloud.google.com/) üzerinde bir proje seçin veya oluşturun.

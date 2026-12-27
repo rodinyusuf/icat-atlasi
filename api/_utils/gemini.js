@@ -3,7 +3,7 @@ export function isGeminiConfigured() {
 }
 
 export function getGeminiModel() {
-  return (process.env.GEMINI_MODEL || 'gemini-2.0-flash').trim();
+  return (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
 }
 
 export async function callGemini({
